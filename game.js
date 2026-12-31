@@ -98,6 +98,8 @@ let remotePlayers = {};
 let animId = null;
 let lastTime = 0;
 let lastSync = 0;
+let lastSent = '';
+let lastRosterHtml = '';
 let lastRosterRender = 0;
 
 let myHealth = MAX_HEALTH;
@@ -179,14 +181,18 @@ function syncMyStateToFirebase(force = false) {
   const now = performance.now();
   if (!force && now - lastSync < 40) return;
   lastSync = now;
-  myRef.update({
+  const state = {
     x: Math.round(myPlayer.x),
     y: Math.round(myPlayer.y),
     hp: myHealth,
     downed: isDowned,
     dead: isDead,
     parryReady: now >= parryCooldownUntil
-  });
+  };
+  const json = JSON.stringify(state);
+  if (json === lastSent) return;
+  lastSent = json;
+  myRef.update(state);
 }
 
 function renderPlayerHearts() {
@@ -219,19 +225,20 @@ function renderRosterHud(nowMs) {
     }))
   ];
 
-  rosterHudEl.innerHTML = list.map((p) => {
+  const html = list.map((p) => {
     const hearts = '♥'.repeat(Math.max(0, p.hp)) + '♡'.repeat(Math.max(0, MAX_HEALTH - p.hp));
     const downIcon = p.dead ? '<span class="roster-down">☠</span>' : (p.downed ? '<span class="roster-down">✕</span>' : '');
     return `
       <div class="roster-row">
         <span class="roster-dot" style="background:${p.color};box-shadow:0 0 8px ${p.color}"></span>
-        <span class="roster-name">${p.name}</span>
+        <span class="roster-name">${String(p.name).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`)}</span>
         <span class="roster-hp">${hearts}</span>
         <span class="roster-parry ${p.parryReady ? 'ready' : ''}">◈</span>
         ${downIcon}
       </div>
     `;
   }).join('');
+  if (html !== lastRosterHtml) rosterHudEl.innerHTML = lastRosterHtml = html;
 }
 
 function renderBossHearts(force = false) {
@@ -275,11 +282,11 @@ function updateSkillHud(nowMs) {
   if (parryIndicator) {
     const rem = Math.max(0, parryCooldownUntil - nowMs);
     if (rem > 0) {
-      parryIndicator.textContent = `F · ${(rem / 1000).toFixed(1)}s`;
+      parryIndicator.textContent = `${BIND.label('parry')} ${(rem / 1000).toFixed(1)}s`;
       parryIndicator.classList.remove('active');
       parryIndicator.classList.add('cooldown');
     } else {
-      parryIndicator.textContent = 'F · PARRY';
+      parryIndicator.textContent = BIND.label('parry');
       parryIndicator.classList.remove('cooldown');
       parryIndicator.classList.toggle('active', nowMs < parryActiveUntil);
     }
@@ -365,11 +372,13 @@ function spawnBoss() {
     angle: 0,
     fireTimer: 0.45,
     patternTick: 0,
-    cutsceneTimer: 0,
-    transitioning: false
+    cutsceneTimer: 2.2,
+        transitioning: false
   };
   bullets = [];
   renderBossHearts(true);
+  FX.card('THE BOSS', 'PHASE 1', 2.2);
+  FX.ring(boss.x, boss.y, '#ff4d6d', 500);
 }
 
 function startPhase2Cutscene() {
@@ -382,6 +391,7 @@ function startPhase2Cutscene() {
   boss.fireTimer = 0.85;
   boss.dashTimer = 1.2;
   bullets = [];
+  FX.card('NOT DONE YET', 'PHASE 2', 3);
   screenShake = 18;
   flashAlpha = 0.85;
   renderBossHearts(true);
@@ -437,8 +447,11 @@ function updateBossMovement(dt) {
     if (boss.dashTimer <= 0) {
       boss.dashTimer = 1.65;
       const margin = 360;
-      boss.dashTargetX = margin + Math.random() * (WORLD.width - margin * 2);
-      boss.dashTargetY = 280 + Math.random() * (WORLD.height * 0.46);
+      boss.dashTargetX = boss.nextX ?? margin + Math.random() * (WORLD.width - margin * 2);
+      boss.dashTargetY = boss.nextY ?? 280 + Math.random() * (WORLD.height * 0.46);
+      // pick the dash after this one now, so auto-aim can predict it
+      boss.nextX = margin + Math.random() * (WORLD.width - margin * 2);
+      boss.nextY = 280 + Math.random() * (WORLD.height * 0.46);
       shockwaves.push({
         x: boss.x,
         y: boss.y,
@@ -612,6 +625,9 @@ async function enterLobby(code) {
   screenShake = 0;
   flashAlpha = 0;
   spawnButton.pressed = false;
+  FX.reset();
+  lastSent = '';
+  lastRosterHtml = '';
   renderPlayerHearts();
   renderBossHearts(true);
 
@@ -662,12 +678,9 @@ function leaveLobby() {
 // ==========================================
 // 7. INPUT HANDLING
 // ==========================================
-function setKey(key, state) {
-  const k = key.toLowerCase();
-  if (k === 'w' || k === 'arrowup') keys.w = state;
-  if (k === 'a' || k === 'arrowleft') keys.a = state;
-  if (k === 's' || k === 'arrowdown') keys.s = state;
-  if (k === 'd' || k === 'arrowright') keys.d = state;
+function setKey(action, state) {
+  const k = { up: 'w', left: 'a', down: 's', right: 'd' }[action];
+  if (k) keys[k] = state;
 }
 
 window.addEventListener('mousemove', (e) => {
@@ -677,19 +690,19 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase();
-  setKey(e.key, true);
-  if (k === 'shift' && !isDowned && !isDead) isSprinting = true;
+  const k = BIND.act(e);
+  setKey(k, true);
+  if (k === 'sprint' && !isDowned && !isDead) isSprinting = true;
 
   const inCutscene = boss && boss.active && boss.cutsceneTimer > 0;
   if (inCutscene) return;
 
-  if (k === 'e' && myPlayer && !isDead && (!boss || !boss.active)) {
+  if (k === 'summon' && myPlayer && !isDead && (!boss || !boss.active)) {
     const dist = Math.hypot(myPlayer.x - spawnButton.x, myPlayer.y - spawnButton.y);
     if (dist <= spawnButton.radius + 90) spawnBoss();
   }
 
-  if (k === 'f' && myPlayer && !isDead) {
+  if (k === 'parry' && myPlayer && !isDead) {
     const now = performance.now();
     if (now >= parryCooldownUntil) {
       parryAngle = Math.atan2(mouseWorld.y - myPlayer.y, mouseWorld.x - myPlayer.x);
@@ -702,9 +715,9 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  const k = e.key.toLowerCase();
-  setKey(e.key, false);
-  if (k === 'shift') isSprinting = false;
+  const k = BIND.act(e);
+  setKey(k, false);
+  if (k === 'sprint') isSprinting = false;
 });
 
 document.querySelectorAll('.dpad-btn').forEach((btn) => {
@@ -754,6 +767,7 @@ function updateGameplay(dt, nowMs) {
       myPlayer.x = Math.max(RADIUS, Math.min(WORLD.width - RADIUS, myPlayer.x + dx * speed * dt));
       myPlayer.y = Math.max(RADIUS, Math.min(WORLD.height - RADIUS, myPlayer.y + dy * speed * dt));
     }
+    FX.move(dt, dx, dy);
   }
 
   // Revive logic: teammates inside invisible REVIVE_RADIUS (2x player radius) for 2s
@@ -798,7 +812,7 @@ function updateGameplay(dt, nowMs) {
     updateBossMovement(dt);
     if (!inCutscene) {
       boss.angle += dt * (boss.phase === 1 ? 0.8 : 1.7);
-      boss.fireTimer -= dt;
+      boss.fireTimer -= dt * FX.timeScale();
       if (boss.fireTimer <= 0) {
         fireTouhouPattern(nowMs / 1000);
         boss.fireTimer = boss.phase === 1 ? 0.55 : 0.34;
@@ -814,8 +828,9 @@ function updateGameplay(dt, nowMs) {
   for (let i = 0; i < bullets.length; i++) {
     const b = bullets[i];
     b.age += dt;
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
+    const ts = b.fromPlayer ? 1 : FX.timeScale();
+    b.x += b.vx * dt * ts;
+    b.y += b.vy * dt * ts;
 
     if (b.x < -80 || b.x > WORLD.width + 80 || b.y < -80 || b.y > WORLD.height + 80) continue;
 
@@ -824,12 +839,14 @@ function updateGameplay(dt, nowMs) {
       const angleToBullet = Math.atan2(b.y - myPlayer.y, b.x - myPlayer.x);
       if (dist <= barrierRadius + b.radius + 14 && Math.abs(normalizeAngleDiff(angleToBullet, parryAngle)) <= PARRY_ARC / 2) {
         parryUsedThisSwing = true;
-        const returnAngle = Math.atan2(mouseWorld.y - b.y, mouseWorld.x - b.x);
+        FX.burst(b.x, b.y, '#00f5d4', 18);
+        const returnAngle = AIM.angle(b.x, b.y, Math.hypot(b.vx, b.vy) * 1.35);
         const spd = Math.hypot(b.vx, b.vy) * 1.35;
         b.fromPlayer = true;
         b.vx = Math.cos(returnAngle) * spd;
         b.vy = Math.sin(returnAngle) * spd;
         b.color = '#00f5d4';
+        NET.parry(b);
         nextBullets.push(b);
         continue;
       }
@@ -837,7 +854,10 @@ function updateGameplay(dt, nowMs) {
 
     if (b.fromPlayer && boss && boss.active && !inCutscene) {
       if (Math.hypot(b.x - boss.x, b.y - boss.y) <= 52 + b.radius) {
+        if (!NET.isHost()) continue; // only the host applies damage
         boss.hp -= 1;
+        FX.burst(b.x, b.y, '#00f5d4', 30, 400);
+        screenShake = 9;
         renderBossHearts(false);
         if (boss.phase === 1 && boss.hp <= 0) {
           startPhase2Cutscene();
@@ -845,13 +865,26 @@ function updateGameplay(dt, nowMs) {
         }
         if (boss.phase === 2 && boss.hp <= 0) {
           boss.active = false;
+          FX.card('UHM, YEAH.', 'BOSS DEFEATED', 3);
+          FX.burst(boss.x, boss.y, '#fee440', 150, 600);
+          FX.ring(boss.x, boss.y, '#00f5d4', 600);
+          bullets = [];
+          screenShake = 24;
+          flashAlpha = .7;
+          return;
           renderBossHearts(true);
         }
         continue;
       }
     }
 
-    if (!isDead && !isDowned && !b.fromPlayer && Math.hypot(b.x - myPlayer.x, b.y - myPlayer.y) <= RADIUS + b.radius - 3) {
+    if (!isDead && !isDowned && FX.absorb(b)) continue;
+    const gap = Math.hypot(b.x - myPlayer.x, b.y - myPlayer.y) - b.radius;
+    const hittable = !isDead && !isDowned && !b.fromPlayer && !FX.invulnerable();
+    if (hittable && !b.grazed && gap > FX.hitRadius() && gap < RADIUS + 14) FX.graze(b);
+    if (hittable && gap <= FX.hitRadius()) {
+      
+      FX.hit();
       myHealth = Math.max(0, myHealth - 1);
       renderPlayerHearts();
       if (myHealth <= 0) {
@@ -884,32 +917,29 @@ function updateGameplay(dt, nowMs) {
   screenShake = Math.max(0, screenShake - dt * 24);
   flashAlpha = Math.max(0, flashAlpha - dt * 1.1);
 
+  NET.tick();
+  FX.update(dt, nowMs);
   syncMyStateToFirebase(false);
   renderRosterHud(nowMs);
   updateSkillHud(nowMs);
 }
 
 function drawGrid() {
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+  const step = 48, hw = canvas.width / 2 / mapZoom, hh = canvas.height / 2 / mapZoom;
+  const x0 = Math.max(0, Math.floor((camera.x - hw) / step) * step), x1 = Math.min(WORLD.width, camera.x + hw);
+  const y0 = Math.max(0, Math.floor((camera.y - hh) / step) * step), y1 = Math.min(WORLD.height, camera.y + hh);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
   ctx.lineWidth = 1;
-  const step = 48;
   ctx.beginPath();
-  for (let x = 0; x <= WORLD.width; x += step) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, WORLD.height);
-  }
-  for (let y = 0; y <= WORLD.height; y += step) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(WORLD.width, y);
-  }
+  for (let x = x0; x <= x1; x += step) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+  for (let y = y0; y <= y1; y += step) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
   ctx.stroke();
 }
 
 function drawPlayerCircle(x, y, color, isMe, downed, dead) {
   ctx.save();
   ctx.globalAlpha = dead ? 0.25 : 1;
-  ctx.shadowColor = color;
-  ctx.shadowBlur = isMe ? 24 : 16;
+  ctx.drawImage(FX.glow(color), x - RADIUS * 2, y - RADIUS * 2, RADIUS * 4, RADIUS * 4);
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(x, y, RADIUS, 0, Math.PI * 2);
@@ -938,93 +968,59 @@ function drawPlayerCircle(x, y, color, isMe, downed, dead) {
 
 function drawBossEntity(now) {
   if (!boss || !boss.active) return;
-
-  const isP2 = boss.phase === 2;
-  const cfg = bossPalette[isP2 ? 2 : 1];
-  const inCutscene = boss.cutsceneTimer > 0;
-  const t = now * 0.001;
-  const baseR = cfg.radius + (inCutscene ? Math.sin(t * 18) * 14 : Math.sin(t * 4) * 3);
+  const time = now / 1000, timer = boss.cutsceneTimer;
+  const cut = boss.phase === 2 && timer > 0; // the phase change cutscene
+  const creepy = boss.phase === 2 && timer < 1.5; // changes halfway through it
+  const yellow = '#ffd166', dark = '#14101f';
+  const disc = (x, y, r, color, line) => {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    if (line) { ctx.strokeStyle = color; ctx.lineWidth = line; ctx.stroke(); }
+    else { ctx.fillStyle = color; ctx.fill(); }
+  };
 
   ctx.save();
   ctx.translate(boss.x, boss.y);
 
-  // Outer Touhou-style magic circle & counter-rotating sigils
-  ctx.save();
-  ctx.rotate(t * (isP2 ? 1.9 : 0.7));
-  ctx.strokeStyle = cfg.halo;
-  ctx.shadowColor = cfg.core;
-  ctx.shadowBlur = isP2 ? 32 : 20;
-  ctx.lineWidth = isP2 ? 3 : 2;
-  ctx.setLineDash(isP2 ? [14, 10] : [22, 14]);
-  ctx.beginPath();
-  ctx.arc(0, 0, baseR * 1.48, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  const petals = creepy ? 12 : 6; // orbiting petals
+  for (let i = 0; i < petals; i++) {
+    const a = time * (creepy ? 1.6 : .7) + i / petals * Math.PI * 2;
+    disc(Math.cos(a) * 100, Math.sin(a) * 100, 8, yellow);
+  }
+  if (cut) {
+    for (let i = 0; i < 5; i++) {
+      const k = (time + i / 5) % 1;
+      disc(0, 0, 60 + k * 320, `hsla(${i * 72},100%,65%,${1 - k})`, 6);
+    }
+    ctx.translate(Math.sin(time * 70) * 6, Math.cos(time * 55) * 6);
+    const s = 1 + .25 * Math.sin((CUTSCENE_DURATION_S - timer) * Math.PI / CUTSCENE_DURATION_S);
+    ctx.scale(s, s);
+  }
 
-  for (let i = 0; i < cfg.spokes; i++) {
-    const a = (Math.PI * 2 * i) / cfg.spokes;
+  disc(0, 0, 60, yellow);
+  ctx.fillStyle = ctx.strokeStyle = dark;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (const x of [-20, 20]) {
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * (baseR * 1.15), Math.sin(a) * (baseR * 1.15));
-    ctx.lineTo(Math.cos(a) * (baseR * 1.62), Math.sin(a) * (baseR * 1.62));
+    ctx.ellipse(x, -16, creepy ? 13 : 6, creepy ? 18 : 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (creepy) { disc(x, -12, 3, '#ef476f'); ctx.fillStyle = dark; }
+  }
+  ctx.beginPath();
+  if (creepy) {
+    ctx.moveTo(-48, 0);
+    ctx.quadraticCurveTo(0, 30, 48, 0);
+    ctx.quadraticCurveTo(0, 82, -48, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#fff'; // teeth
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = -30; x <= 30; x += 10) { ctx.moveTo(x, 13); ctx.lineTo(x, 39); }
+    ctx.stroke();
+  } else {
+    ctx.arc(0, 4, 30, .5, Math.PI - .5);
     ctx.stroke();
   }
-  ctx.restore();
-
-  // Phase 2 extra prismatic orbital shards
-  if (isP2) {
-    for (let i = 0; i < 4; i++) {
-      const a = -t * 2.8 + (Math.PI / 2) * i;
-      const ox = Math.cos(a) * (baseR * 1.85);
-      const oy = Math.sin(a) * (baseR * 1.85);
-      ctx.save();
-      ctx.translate(ox, oy);
-      ctx.rotate(a + Math.PI / 4);
-      ctx.fillStyle = `hsl(${(now * 0.25 + i * 90) % 360}, 100%, 65%)`;
-      ctx.shadowColor = ctx.fillStyle;
-      ctx.shadowBlur = 16;
-      ctx.fillRect(-8, -8, 16, 16);
-      ctx.restore();
-    }
-  }
-
-  // Faceless geometric core (replaces smiley sprites completely)
-  ctx.save();
-  ctx.rotate(isP2 ? -t * 1.2 : t * 0.45);
-  ctx.shadowColor = cfg.core;
-  ctx.shadowBlur = inCutscene ? 44 : 26;
-
-  const grad = ctx.createRadialGradient(0, 0, baseR * 0.12, 0, 0, baseR);
-  grad.addColorStop(0, cfg.inner);
-  grad.addColorStop(0.55, cfg.core);
-  grad.addColorStop(1, isP2 ? '#240046' : '#590d22');
-  ctx.fillStyle = grad;
-
-  ctx.beginPath();
-  const points = isP2 ? 8 : 6;
-  for (let i = 0; i < points * 2; i++) {
-    const r = i % 2 === 0 ? baseR : baseR * (isP2 ? 0.68 : 0.82);
-    const a = (Math.PI * i) / points;
-    const px = Math.cos(a) * r;
-    const py = Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = cfg.accent;
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-  ctx.restore();
-
-  // Glowing aperture eye (no mouth/smile)
-  ctx.fillStyle = isP2 ? '#00f5d4' : '#fff0f3';
-  ctx.shadowColor = isP2 ? '#00f5d4' : '#ff4d6d';
-  ctx.shadowBlur = 18;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, isP2 ? 18 : 12, isP2 ? 7 : 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-
   ctx.restore();
 }
 
@@ -1085,24 +1081,11 @@ function loop(now) {
 
   // Glowing Touhou-style projectiles
   for (const b of bullets) {
-    ctx.save();
-    const pulse = 1 + Math.sin(b.age * 16) * 0.25;
-    ctx.shadowColor = b.color;
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = b.color;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.radius * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.radius * 1.45, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    const color = b.color.startsWith('hsl') ? b.hue || (b.hue = `hsl(${Math.round(parseFloat(b.color.slice(4)) / 30) * 30}, 100%, 62%)`) : b.color;
+    const size = b.radius * (b.fromPlayer ? 6 : 4.4) * Math.min(1, .3 + b.age * 5);
+    ctx.drawImage(FX.glow(b.fromPlayer ? '#00f5d4' : color), b.x - size / 2, b.y - size / 2, size, size);
   }
 
-  // Parry 1/5 arc barrier
   if (myPlayer && !isDead && now < parryActiveUntil) {
     ctx.save();
     ctx.strokeStyle = '#00f5d4';
@@ -1122,6 +1105,7 @@ function loop(now) {
     ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
   }
   ctx.globalAlpha = 1;
+  FX.drawWorld(now);
 
   ctx.restore();
 
@@ -1133,5 +1117,6 @@ function loop(now) {
     ctx.restore();
   }
 
+  FX.drawScreen();
   animId = requestAnimationFrame(loop);
 }
