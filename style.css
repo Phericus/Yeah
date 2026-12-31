@@ -557,3 +557,25 @@ html, body {
     display: flex;
   }
 }
+
+/* more ability tags */
+.skill-hud { flex-wrap: wrap; right: 1.5rem; }
+
+/* keybinds */
+.binds { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; }
+.modal-card { max-height: 90vh; overflow-y: auto; }
+/* mobile */
+.touch .touch-controls, .touch .skill-hud { display: none; }
+.touch #gameScreen { touch-action: none; }
+.touch #gameScreen * { touch-action: none; }
+.touch .hud { top: max(.6rem, env(safe-area-inset-top)); left: .6rem; right: .6rem; }
+.touch .boss-hud { top: 3.6rem; }
+.touch .roster-hud { top: 30%; left: .6rem; }
+.touch .roster-row { font-size: .75rem; }
+.stick { position: fixed; left: 1.5rem; bottom: 1.5rem; width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; z-index: 10; }
+.knob { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); opacity: .6; pointer-events: none; }
+.pad { position: fixed; right: 1rem; bottom: 1rem; display: grid; grid-template-columns: repeat(3, 62px); gap: .5rem; z-index: 10; }
+.act { height: 62px; border-radius: 50%; border: 2px solid var(--accent); display: grid; place-items: center; font-size: .65rem; text-transform: uppercase; }
+.act.parry { grid-column: 3; grid-row: 2; }
+.act.wait { opacity: .4; }
+.act[hidden] { display: none; }
