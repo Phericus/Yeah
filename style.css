@@ -1,6 +1,6 @@
 :root {
   --bg: #000000;
-  --surface: rgba(14, 14, 18, 0.88);
+  --surface: rgba(14, 14, 18, 0.92);
   --text: #f5f5f7;
   --muted: #6e6e7a;
   --border: rgba(255, 255, 255, 0.14);
@@ -16,6 +16,7 @@
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
 html, body {
@@ -25,6 +26,7 @@ html, body {
   color: var(--text);
   font-family: var(--font);
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 /* Subtle animated dot-grid background on landing */
@@ -104,14 +106,14 @@ html, body {
   justify-content: center;
 }
 
-/* Buttons */
+/* Revamped glowing minimal buttons */
 .btn {
   position: relative;
   font-family: var(--font);
   font-size: 0.95rem;
   font-weight: 600;
   padding: 0.9rem 1.9rem;
-  border-radius: 10px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   cursor: pointer;
   overflow: hidden;
@@ -119,31 +121,33 @@ html, body {
 }
 
 .btn:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .btn-primary {
   background: #ffffff;
   color: #000000;
   border-color: transparent;
+  box-shadow: 0 0 20px rgba(0, 245, 212, 0.18);
 }
 
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 0 28px rgba(0, 245, 212, 0.4);
+  box-shadow: 0 0 30px rgba(0, 245, 212, 0.45);
 }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(0, 245, 212, 0.04);
   color: var(--text);
+  border-color: rgba(0, 245, 212, 0.28);
   backdrop-filter: blur(8px);
 }
 
 .btn-secondary:hover {
   transform: translateY(-2px);
   border-color: var(--accent);
-  background: rgba(0, 245, 212, 0.08);
-  box-shadow: 0 0 22px rgba(0, 245, 212, 0.2);
+  background: rgba(0, 245, 212, 0.12);
+  box-shadow: 0 0 24px rgba(0, 245, 212, 0.25);
 }
 
 .btn-ghost {
@@ -156,7 +160,7 @@ html, body {
   color: var(--text);
 }
 
-/* Modal */
+/* Modals */
 .modal {
   position: fixed;
   inset: 0;
@@ -175,21 +179,15 @@ html, body {
 }
 
 .modal-card {
-  width: min(90vw, 320px);
+  width: min(90vw, 340px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 1.75rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.15rem;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 40px rgba(0, 245, 212, 0.07);
-  transform: translateY(0) scale(1);
-  transition: transform 0.25s ease;
-}
-
-.modal.hidden .modal-card {
-  transform: translateY(12px) scale(0.96);
 }
 
 .code-input {
@@ -205,7 +203,6 @@ html, body {
   text-align: center;
   padding: 0.75rem 0 0.75rem 0.45em;
   outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .code-input:focus {
@@ -230,6 +227,44 @@ html, body {
   gap: 0.5rem;
 }
 
+/* Settings controls */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.settings-label {
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.zoom-group {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.zoom-opt {
+  font-family: var(--font);
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.45rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.zoom-opt.active {
+  color: #000000;
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 16px rgba(0, 245, 212, 0.45);
+}
+
 /* Game Screen */
 #gameCanvas {
   width: 100%;
@@ -241,8 +276,8 @@ html, body {
 .hud {
   position: fixed;
   top: 1.25rem;
-  left: 1.25rem;
-  right: 1.25rem;
+  left: 1.5rem;
+  right: 1.5rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -250,29 +285,105 @@ html, body {
   z-index: 10;
 }
 
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  pointer-events: auto;
+}
+
+/* Boxless heart indicators */
+.health-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.boss-hud {
+  position: fixed;
+  top: 1.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 11;
+}
+
+.boss-hud.hidden {
+  display: none;
+}
+
+.boss-hearts {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.heart,
+.boss-heart {
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--danger);
+  filter: drop-shadow(0 0 10px rgba(255, 77, 109, 0.75));
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease, filter 0.35s ease;
+}
+
+.heart.empty,
+.boss-heart.lost {
+  opacity: 0.16;
+  transform: scale(0.55) translateY(-4px);
+  filter: grayscale(1);
+}
+
+.boss-heart.rainbow {
+  font-size: 1.65rem;
+  background: linear-gradient(90deg, #ff4d6d, #fee440, #00f5d4, #00bbf9, #9b5de5, #ff4d6d);
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rainbowShift 2.2s linear infinite, heartPop 0.6s ease;
+  filter: drop-shadow(0 0 14px rgba(0, 245, 212, 0.8));
+}
+
+@keyframes rainbowShift {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 240% 50%; }
+}
+
+@keyframes heartPop {
+  0% { transform: scale(0.2); }
+  65% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+/* Revamped HUD buttons */
 .code-badge,
+.btn-hud,
 .btn-leave {
   pointer-events: auto;
   font-family: var(--font);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  padding: 0.55rem 1rem;
-  border-radius: 8px;
-  background: rgba(10, 10, 14, 0.8);
-  border: 1px solid var(--border);
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--text);
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  transition: border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+  transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 }
 
 .code-badge {
   letter-spacing: 0.2em;
   color: var(--accent);
+  border-color: rgba(0, 245, 212, 0.35);
 }
 
-.code-badge:hover {
+.code-badge:hover,
+.btn-hud:hover {
   border-color: var(--accent);
+  box-shadow: 0 0 16px rgba(0, 245, 212, 0.25);
 }
 
 .code-badge.copied {
@@ -283,6 +394,135 @@ html, body {
 .btn-leave:hover {
   border-color: var(--danger);
   color: var(--danger);
+  box-shadow: 0 0 16px rgba(255, 77, 109, 0.25);
+}
+
+/* Center-left player roster (boxless) */
+.roster-hud {
+  position: fixed;
+  left: 1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.roster-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  text-shadow: 0 0 10px rgba(0, 0, 0, 0.95);
+}
+
+.roster-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.roster-name {
+  color: var(--text);
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roster-hp {
+  color: var(--danger);
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+}
+
+.roster-parry {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.24);
+  transition: color 0.15s ease, filter 0.15s ease;
+}
+
+.roster-parry.ready {
+  color: var(--accent);
+  filter: drop-shadow(0 0 8px rgba(0, 245, 212, 0.9));
+}
+
+.roster-down {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--danger);
+  filter: drop-shadow(0 0 8px rgba(255, 77, 109, 0.85));
+}
+
+/* Boxless center status overlay (downed / respawn) */
+.status-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: 4.5rem;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.status-overlay.hidden {
+  display: none;
+}
+
+.status-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--danger);
+  text-shadow: 0 0 14px rgba(255, 77, 109, 0.8);
+}
+
+.status-timer {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--text);
+  text-shadow: 0 0 10px rgba(0, 0, 0, 0.95);
+}
+
+/* Boxless bottom ability tags */
+.skill-hud {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.skill-tag {
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+  text-shadow: 0 0 10px rgba(0, 0, 0, 0.9);
+  transition: color 0.18s ease, text-shadow 0.18s ease;
+}
+
+.skill-tag.active {
+  color: var(--accent);
+  text-shadow: 0 0 14px rgba(0, 245, 212, 0.8);
+}
+
+.skill-tag.cooldown {
+  color: var(--danger);
+}
+
+.skill-tag.prompt {
+  color: #ff4d6d;
+  text-shadow: 0 0 14px rgba(255, 77, 109, 0.85);
+}
+
+.skill-tag.hidden {
+  display: none;
 }
 
 /* Touch controls for mobile */
@@ -290,8 +530,7 @@ html, body {
   display: none;
   position: fixed;
   bottom: 1.5rem;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 1.5rem;
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
@@ -306,12 +545,11 @@ html, body {
 .dpad-btn {
   width: 52px;
   height: 52px;
-  border-radius: 12px;
+  border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(15, 15, 20, 0.72);
+  background: rgba(10, 10, 14, 0.72);
   color: var(--text);
   font-size: 1rem;
-  backdrop-filter: blur(6px);
 }
 
 @media (hover: none) and (pointer: coarse) {
