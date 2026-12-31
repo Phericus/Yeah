@@ -42,13 +42,61 @@
     </div>
   </div>
 
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="settings-row">
+        <span class="settings-label">Map Zoom</span>
+        <div class="zoom-group" role="group" aria-label="Map Zoom">
+          <button type="button" class="zoom-opt active" data-zoom="1">1x</button>
+          <button type="button" class="zoom-opt" data-zoom="0.7">0.7x</button>
+          <button type="button" class="zoom-opt" data-zoom="0.5">0.5x</button>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="closeSettingsBtn" class="btn btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
   <!-- GAME ARENA -->
   <section id="gameScreen" class="screen">
     <canvas id="gameCanvas"></canvas>
 
     <div class="hud">
-      <button id="codeBadge" class="code-badge" title="Copy code">----</button>
-      <button id="leaveBtn" class="btn-leave">Leave</button>
+      <div class="hud-left">
+        <button id="codeBadge" class="code-badge" title="Copy code">----</button>
+        <div id="healthBar" class="health-bar" aria-label="Player Health">
+          <span class="heart" data-index="0">♥</span>
+          <span class="heart" data-index="1">♥</span>
+          <span class="heart" data-index="2">♥</span>
+        </div>
+      </div>
+
+      <div id="bossHud" class="boss-hud hidden" aria-label="Boss Health">
+        <div id="bossHearts" class="boss-hearts"></div>
+      </div>
+
+      <div class="hud-right">
+        <button id="settingsBtn" class="btn-hud" title="Settings">Settings</button>
+        <button id="leaveBtn" class="btn-leave">Leave</button>
+      </div>
+    </div>
+
+    <!-- Center-left player roster (boxless) -->
+    <aside id="rosterHud" class="roster-hud" aria-label="Players in Lobby"></aside>
+
+    <!-- Downed / Revive / Respawn status (boxless) -->
+    <div id="statusOverlay" class="status-overlay hidden" aria-live="polite">
+      <div id="statusTitle" class="status-title"></div>
+      <div id="statusTimer" class="status-timer"></div>
+    </div>
+
+    <!-- Skill status indicators (boxless minimal HUD) -->
+    <div id="skillHud" class="skill-hud" aria-label="Abilities">
+      <span id="sprintIndicator" class="skill-tag">SHIFT · SPRINT</span>
+      <span id="parryIndicator" class="skill-tag">F · PARRY</span>
+      <span id="bossPrompt" class="skill-tag prompt hidden">E · SPAWN</span>
     </div>
 
     <!-- Mobile D-Pad (shown only on touch devices) -->
